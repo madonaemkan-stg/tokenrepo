@@ -1,0 +1,994 @@
+You are an expert senior frontend/product engineer and UI/UX designer. Build a polished, production-quality admin dashboard web app for a Microsoft authentication service called **Tokenpage**.
+
+Important execution context: you are an **external UI/UX AI model on another platform**. You do **not** have direct access to the existing repository, filesystem, backend source code, package files, terminal, database, VPS, or deployment environment. Everything you need to know is included in this prompt. Generate a complete, self-contained `admin-ui/` frontend app from the API contract and requirements below. Do not assume you can inspect files or call hidden tools.
+
+The dashboard must run as a **separate web app on a separate port** from the existing backend service. It should be easy for another engineer to plug into the existing Node/Express backend API later.
+
+The existing backend API is already designed and exposes admin endpoints for managing tenants, users, identities, refresh-token status metadata, and authentication/audit events. Your job is to create the frontend admin web app only, with clean API adapters and environment-driven configuration.
+
+Do **not** redesign the backend. Do **not** deploy anything. Do **not** hardcode secrets. Do **not** require global packages.
+
+When you provide code, provide it as full file contents or a clearly structured file tree with contents for every file needed. Assume the recipient will copy the generated `admin-ui/` folder into the existing project manually.
+
+---
+
+## Project Context
+
+Main project root:
+
+```text
+tokenpage/
+```
+
+Existing backend stack:
+
+```text
+Node.js
+Express
+PostgreSQL
+Redis
+Microsoft Entra / Azure AD auth
+```
+
+Existing backend default local port:
+
+```text
+http://localhost:3000
+```
+
+Live backend domain, for reference only:
+
+```text
+https://auth.chapwoodlnvestments.com
+```
+
+Important: the domain spelling is intentional: `chapwoodlnvestments.com` uses lowercase `l` after `wood`, not uppercase `I`.
+
+The admin UI should live in a new folder:
+
+```text
+admin-ui/
+```
+
+Recommended local admin UI dev port:
+
+```text
+http://localhost:5174
+```
+
+---
+
+## Recommended Frontend Stack
+
+Use a modern, maintainable frontend stack:
+
+```text
+Vite
+React
+TypeScript
+Tailwind CSS
+shadcn/ui-style component architecture, or equivalent local components
+TanStack Query
+TanStack Table
+React Router
+Zod
+Lucide React icons
+Recharts or Tremor-style lightweight charts
+date-fns
+Sonner/toast notifications
+```
+
+The result should be visually premium, fast, responsive, accessible, and easy to integrate.
+
+If using shadcn/ui, install and generate components locally inside `admin-ui/`. Do not rely on global CLI state.
+
+---
+
+## Required Folder Structure
+
+Create a clean frontend app under:
+
+```text
+admin-ui/
+```
+
+Recommended structure:
+
+```text
+admin-ui/
+  package.json
+  index.html
+  vite.config.ts
+  tsconfig.json
+  tsconfig.node.json
+  postcss.config.js
+  tailwind.config.ts
+  .env.example
+  README.md
+  src/
+    main.tsx
+    App.tsx
+    styles/
+      globals.css
+    config/
+      env.ts
+    lib/
+      api-client.ts
+      query-client.ts
+      format.ts
+      cn.ts
+      storage.ts
+    types/
+      api.ts
+    routes/
+      DashboardRoute.tsx
+      UsersRoute.tsx
+      UserDetailRoute.tsx
+      TenantsRoute.tsx
+      AuthEventsRoute.tsx
+      SettingsRoute.tsx
+      NotFoundRoute.tsx
+    components/
+      layout/
+        AppShell.tsx
+        Sidebar.tsx
+        Topbar.tsx
+        MobileNav.tsx
+        Breadcrumbs.tsx
+      auth/
+        AdminKeyGate.tsx
+        AdminKeyDialog.tsx
+      dashboard/
+        MetricCard.tsx
+        ActivityTimeline.tsx
+        TenantHealthCard.tsx
+        AuthEventsChart.tsx
+      users/
+        UsersTable.tsx
+        UserStatusBadge.tsx
+        UserDetailHeader.tsx
+        UserIdentityPanel.tsx
+        UserRefreshTokensPanel.tsx
+        UserAuthEventsPanel.tsx
+        UpdateUserStatusDialog.tsx
+        RevokeTokensDialog.tsx
+      tenants/
+        TenantsTable.tsx
+        TenantStatusBadge.tsx
+        TenantDetailDrawer.tsx
+      auth-events/
+        AuthEventsTable.tsx
+        EventTypeBadge.tsx
+        EventMetadataViewer.tsx
+      shared/
+        DataTable.tsx
+        EmptyState.tsx
+        ErrorState.tsx
+        LoadingState.tsx
+        SearchInput.tsx
+        PageHeader.tsx
+        ConfirmDialog.tsx
+        JsonViewer.tsx
+        CopyButton.tsx
+```
+
+---
+
+## Required Commands
+
+The UI app must support these commands from inside `admin-ui/`:
+
+```bash
+npm install
+npm run dev
+npm run build
+npm run preview
+npm run lint
+npm run typecheck
+```
+
+Preferred scripts:
+
+```json
+{
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5174",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 4174",
+    "lint": "eslint .",
+    "typecheck": "tsc -b --noEmit"
+  }
+}
+```
+
+The app must not require global npm packages.
+
+---
+
+## Environment Configuration
+
+Create:
+
+```text
+admin-ui/.env.example
+```
+
+With:
+
+```env
+VITE_API_BASE_URL=http://localhost:3000
+VITE_ADMIN_UI_PORT=5174
+VITE_APP_NAME=Tokenpage Admin
+```
+
+The admin API key must **not** be stored in `.env` by default. The UI should ask the admin to enter it at runtime.
+
+For local development, use a Vite proxy so browser requests can avoid CORS issues:
+
+```ts
+// vite.config.ts
+server: {
+  port: 5174,
+  proxy: {
+    '/admin': {
+      target: process.env.VITE_API_BASE_URL || 'http://localhost:3000',
+      changeOrigin: true
+    },
+    '/health': {
+      target: process.env.VITE_API_BASE_URL || 'http://localhost:3000',
+      changeOrigin: true
+    }
+  }
+}
+```
+
+However, the API client should still support direct API base URLs for production/staging.
+
+---
+
+## Admin Authentication UX
+
+The backend currently protects admin endpoints using an admin API key.
+
+Supported request headers:
+
+```http
+x-admin-api-key: <ADMIN_API_KEY>
+```
+
+or:
+
+```http
+Authorization: Bearer <ADMIN_API_KEY>
+```
+
+Implement an **AdminKeyGate**:
+
+1. On first load, show a beautiful secure setup screen asking for:
+   - API base URL
+   - Admin API key
+   - Remember key for this browser? yes/no
+2. If “remember” is off, keep the key in memory only.
+3. If “remember” is on, store it in localStorage with a clear warning that this should only be used on trusted admin machines.
+4. Include “Clear Admin Key” in Settings.
+5. Mask the key by default with show/hide toggle.
+6. Validate by calling `GET /admin/users?limit=1` or `GET /health` plus an admin endpoint.
+7. On `401`, show an invalid key error and prompt again.
+
+Security note to display in UI:
+
+```text
+This admin interface uses a privileged API key. Only use it from a trusted device and network. Never share screenshots showing secrets.
+```
+
+---
+
+## Backend API Contract
+
+All admin endpoints require the admin API key header.
+
+### 1. List Tenants
+
+```http
+GET /admin/tenants?search=&status=&limit=50&offset=0
+```
+
+Response:
+
+```ts
+type ListTenantsResponse = {
+  tenants: TenantSummary[];
+  pagination: Pagination;
+};
+
+type TenantSummary = {
+  id: number;
+  azure_tenant_id: string;
+  name: string;
+  display_name: string;
+  status: 'active' | 'suspended' | 'pending' | string;
+  allowed_domains: string[];
+  role_mapping_config: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+  user_count: number;
+  active_user_count: number;
+  last_login_at: string | null;
+};
+```
+
+### 2. List Users
+
+```http
+GET /admin/users?search=&tenantId=&status=&limit=50&offset=0
+```
+
+Response:
+
+```ts
+type ListUsersResponse = {
+  users: UserSummary[];
+  pagination: Pagination;
+};
+
+type UserSummary = {
+  id: number;
+  email: string;
+  display_name: string | null;
+  status: 'active' | 'suspended' | 'pending' | string;
+  created_at: string;
+  updated_at: string;
+  tenant_id: number;
+  azure_tenant_id: string;
+  tenant_display_name: string;
+  tenant_status: string;
+  last_login_at: string | null;
+  auth_event_count: number;
+  active_refresh_token_count: number;
+};
+```
+
+### 3. Get Full User Detail
+
+```http
+GET /admin/users/:userId
+```
+
+Response:
+
+```ts
+type UserDetailResponse = {
+  user: UserDetail;
+  identities: UserIdentity[];
+  refreshTokens: RefreshTokenMetadata[];
+  authEvents: AuthEvent[];
+};
+
+type UserDetail = {
+  id: number;
+  email: string;
+  display_name: string | null;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  tenant_id: number;
+  azure_tenant_id: string;
+  tenant_name: string;
+  tenant_display_name: string;
+  tenant_status: string;
+  allowed_domains: string[];
+  role_mapping_config: Record<string, unknown>;
+};
+
+type UserIdentity = {
+  id: number;
+  provider: string;
+  provider_tenant_id: string;
+  provider_subject: string;
+  email: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type RefreshTokenMetadata = {
+  id: number;
+  tenant_id: number;
+  expires_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+  rotated_from_token_id: number | null;
+  active: boolean;
+};
+```
+
+Important: refresh-token secrets are intentionally not returned. The UI must never expect `token_hash` or `encrypted_token`.
+
+### 4. Update User
+
+```http
+PATCH /admin/users/:userId
+Content-Type: application/json
+
+{
+  "status": "active | suspended | pending",
+  "displayName": "Optional Display Name"
+}
+```
+
+Response:
+
+```ts
+type UpdateUserResponse = {
+  user: {
+    id: number;
+    tenant_id: number;
+    email: string;
+    display_name: string | null;
+    status: string;
+    created_at: string;
+    updated_at: string;
+  };
+};
+```
+
+### 5. Revoke Refresh Tokens
+
+```http
+POST /admin/users/:userId/revoke-refresh-tokens
+```
+
+Response:
+
+```ts
+type RevokeTokensResponse = {
+  revokedCount: number;
+};
+```
+
+### 6. List Auth Events
+
+```http
+GET /admin/auth-events?eventType=&tenantId=&userId=&search=&limit=50&offset=0
+```
+
+Response:
+
+```ts
+type ListAuthEventsResponse = {
+  authEvents: AuthEvent[];
+  pagination: Pagination;
+};
+
+type AuthEvent = {
+  id: number;
+  tenant_id: number | null;
+  user_id: number | null;
+  event_type: string;
+  ip_address: string | null;
+  user_agent: string | null;
+  metadata: Record<string, unknown>;
+  created_at: string;
+  email?: string | null;
+  display_name?: string | null;
+  azure_tenant_id?: string | null;
+  tenant_display_name?: string | null;
+};
+```
+
+### Shared Pagination Type
+
+```ts
+type Pagination = {
+  limit: number;
+  offset: number;
+  total: number;
+};
+```
+
+---
+
+## API Client Requirements
+
+Create a typed API client in:
+
+```text
+src/lib/api-client.ts
+```
+
+Requirements:
+
+1. Centralize base URL and admin key injection.
+2. Use `x-admin-api-key` header.
+3. Handle JSON parsing.
+4. Normalize errors into a typed `ApiError`.
+5. Detect `401` and trigger AdminKeyGate reset flow.
+6. Support abort signals for search/filter requests.
+7. Never log API keys.
+8. Keep endpoint functions typed:
+
+```ts
+listUsers(params)
+getUser(userId)
+updateUser(userId, payload)
+revokeRefreshTokens(userId)
+listTenants(params)
+listAuthEvents(params)
+healthCheck()
+```
+
+Use TanStack Query for caching, loading states, optimistic updates where safe, and invalidation after mutations.
+
+---
+
+## Required Pages and Features
+
+### 1. Dashboard Overview
+
+Route:
+
+```text
+/
+```
+
+Show a high-quality overview with:
+
+- Total users
+- Active users
+- Suspended users
+- Total tenants
+- Active tenants
+- Successful logins in recent window
+- Failed/denied auth events in recent window
+- Active refresh-token count estimate from user list
+- Latest auth events timeline
+- Top tenants by user count
+- Recent successful logins
+
+Since there is no dedicated `/admin/stats` endpoint yet, derive stats from:
+
+- `GET /admin/users?limit=200`
+- `GET /admin/tenants?limit=200`
+- `GET /admin/auth-events?limit=100`
+
+Build this in a way that can later switch to a dedicated stats endpoint.
+
+UX features:
+
+- Metric cards with trend placeholders
+- Loading skeletons
+- Empty states
+- Refresh button
+- Last refreshed timestamp
+- Responsive cards
+
+### 2. Users Page
+
+Route:
+
+```text
+/users
+```
+
+Features:
+
+- Advanced data table
+- Server-backed search
+- Filters:
+  - status
+  - tenant
+  - has active refresh token
+  - recently logged in
+- Sort UI placeholders even if server sorting is not available yet
+- Pagination using `limit` and `offset`
+- Row actions:
+  - View profile
+  - Suspend user
+  - Activate user
+  - Mark pending
+  - Revoke refresh tokens
+  - Copy email
+  - Copy Microsoft tenant ID
+- User status badge
+- Tenant status badge
+- Last login formatted relative and absolute
+- Bulk selection UI, but disable destructive bulk actions unless implemented
+
+### 3. User Detail Page
+
+Route:
+
+```text
+/users/:userId
+```
+
+Features:
+
+- Header with display name, email, status, tenant, last login
+- Status management panel
+- Revoke refresh tokens panel with confirmation
+- Microsoft identity section:
+  - provider
+  - provider tenant ID
+  - provider subject/object ID
+  - identity email
+  - copy buttons
+- Refresh-token metadata table:
+  - active/revoked/expired state
+  - created time
+  - expires time
+  - rotated-from token ID
+  - no secrets displayed
+- Auth event timeline:
+  - event type
+  - timestamp
+  - IP address
+  - user agent
+  - metadata JSON viewer
+- Tenant details card
+- “Open related tenant” link
+- “Filter audit log for this user” link
+
+### 4. Tenants Page
+
+Route:
+
+```text
+/tenants
+```
+
+Features:
+
+- Tenant table
+- Search tenant name, display name, Azure tenant ID
+- Filter by status
+- Show user count, active user count, last login
+- Tenant detail drawer:
+  - allowed domains
+  - role mapping config JSON
+  - status
+  - created/updated timestamps
+  - copy Azure tenant ID
+- Link to users filtered by tenant
+- Link to auth events filtered by tenant
+
+### 5. Auth Events Page
+
+Route:
+
+```text
+/auth-events
+```
+
+Features:
+
+- Event table with server-backed search and pagination
+- Filters:
+  - event type
+  - tenant
+  - user
+  - date range UI placeholder
+- Event type badges:
+  - `login_succeeded` = green
+  - `refresh_succeeded` = blue
+  - `refresh_failed` = amber/red
+  - `tenant_denied` = red
+  - `logout` = neutral
+- Expandable row/drawer for metadata JSON
+- Copy event metadata
+- IP address and user agent display
+- Quick links to related user and tenant
+
+### 6. Settings Page
+
+Route:
+
+```text
+/settings
+```
+
+Features:
+
+- API base URL setting
+- Admin key management:
+  - verify key
+  - clear key
+  - remember key toggle
+- Theme selector:
+  - system
+  - light
+  - dark
+- Density selector:
+  - comfortable
+  - compact
+- Test backend connection
+- Show current app version from package metadata if easy
+
+---
+
+## Advanced UI/UX Requirements
+
+The app should feel like a polished SaaS admin console.
+
+Required UI/UX capabilities:
+
+1. **Command palette**
+   - Keyboard shortcut: `Ctrl+K` / `Cmd+K`
+   - Search navigation: users, tenants, auth events, settings
+   - Quick actions: refresh data, clear admin key, toggle theme
+
+2. **Global search box**
+   - Search users/tenants/events
+   - Debounced input
+   - Keep filters in URL query params
+
+3. **Responsive layout**
+   - Desktop sidebar
+   - Mobile drawer nav
+   - Sticky topbar
+
+4. **Accessibility**
+   - Keyboard navigable
+   - Focus states
+   - ARIA labels for icon buttons
+   - Good contrast in light/dark modes
+
+5. **Visual hierarchy**
+   - Premium cards
+   - Subtle gradients
+   - Clean spacing
+   - Status color system
+   - Timeline visuals for auth events
+
+6. **Data loading states**
+   - Skeletons
+   - Empty states with helpful messages
+   - Error states with retry buttons
+
+7. **Destructive action safety**
+   - Confirm dialogs for suspend and revoke tokens
+   - Show exactly what will happen
+   - Use typed mutations and invalidate relevant queries
+
+8. **Copy-friendly operations**
+   - Copy email
+   - Copy Azure tenant ID
+   - Copy Microsoft subject/object ID
+   - Copy JSON metadata
+
+9. **URL-stateful filters**
+   - Filters should survive refresh and be shareable without exposing admin key
+
+10. **No secret leakage**
+   - Never print admin API key in console
+   - Never include admin key in URL query params
+   - Never display refresh token secrets
+
+---
+
+## Visual Design Direction
+
+Create a modern enterprise security dashboard aesthetic.
+
+Suggested style:
+
+- Dark-first but excellent light mode
+- Deep navy / slate background
+- Accent colors: cyan, indigo, emerald, amber, rose
+- Rounded cards
+- Subtle borders
+- Soft shadows
+- Glassy topbar or clean solid topbar
+- Dense but readable tables
+- Clear status chips
+- Strong empty states with icons
+
+Product tone:
+
+```text
+Secure, premium, operational, trustworthy, fast.
+```
+
+Use copy like:
+
+```text
+Identity Operations
+Tenant Registry
+Authentication Events
+Refresh Token Controls
+Principal Status
+```
+
+---
+
+## Error Handling Requirements
+
+Handle common backend responses:
+
+```ts
+type ErrorResponse = {
+  error: string;
+  message: string;
+};
+```
+
+Behavior:
+
+- `401 unauthorized`: clear in-memory key and show AdminKeyGate.
+- `403`: show permission/forbidden state.
+- `404 user_not_found`: show Not Found page/state.
+- `500`: show retryable server error.
+- Network failure: show backend offline state with “Retry” and “Check API Base URL”.
+
+---
+
+## Backend Consistency Constraints
+
+The UI must match the backend API exactly.
+
+Do not invent endpoints except optional future placeholders clearly marked as TODO.
+
+Use these exact endpoint paths:
+
+```text
+GET    /admin/tenants
+GET    /admin/users
+GET    /admin/users/:userId
+PATCH  /admin/users/:userId
+POST   /admin/users/:userId/revoke-refresh-tokens
+GET    /admin/auth-events
+GET    /health
+```
+
+Do not assume backend supports:
+
+```text
+DELETE users
+CREATE users
+Bulk user updates
+Dedicated stats endpoint
+Date range filtering server-side
+Server-side sorting
+```
+
+You may build UI placeholders for future capabilities, but they must not call nonexistent endpoints.
+
+---
+
+## Testing Requirements
+
+Add practical frontend tests if feasible:
+
+```text
+Vitest
+React Testing Library
+MSW for API mocking
+```
+
+Minimum tests:
+
+1. Admin key gate renders when no key exists.
+2. Users table renders mocked users.
+3. User detail page does not display token secrets.
+4. Invalid API key / `401` returns to key gate.
+5. Revoke refresh token confirmation calls correct endpoint.
+
+If full tests are too much, at least include a documented MSW mock setup and a few representative tests.
+
+---
+
+## Mock Data Requirement
+
+Include a dev/mock mode that can be enabled without backend access.
+
+Recommended env:
+
+```env
+VITE_USE_MOCKS=false
+```
+
+When `true`, use MSW or a local mock adapter to display realistic data including:
+
+- Pamela Bessette / `account@punchinggrace.com`
+- Tenant ID `ab943666-ecbb-4ccf-803e-5b14b96c5c0d`
+- Auth event `login_succeeded`
+- A few failed events
+- A few active/suspended/pending users
+
+Mock mode should be visually indistinguishable from live mode except for a small “Mock Data” badge.
+
+---
+
+## README Requirements
+
+Create:
+
+```text
+admin-ui/README.md
+```
+
+Include:
+
+1. What the admin UI is.
+2. How to install dependencies.
+3. How to run locally.
+4. How to connect to backend.
+5. Required backend env/CORS/proxy notes.
+6. How to enter/admin API key.
+7. Build/preview commands.
+8. Security notes.
+9. File structure overview.
+
+Example:
+
+```bash
+cd admin-ui
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Then open:
+
+```text
+http://localhost:5174
+```
+
+Backend expected locally:
+
+```bash
+npm run dev
+```
+
+from project root, serving API at:
+
+```text
+http://localhost:3000
+```
+
+---
+
+## Final Deliverables
+
+Generate a complete, working frontend app in:
+
+```text
+admin-ui/
+```
+
+The final output must include:
+
+- Complete React/TypeScript source
+- Polished responsive UI
+- Typed API client
+- Runtime admin key gate
+- Vite separate-port config
+- `.env.example`
+- README
+- Build scripts
+- Mock mode or clear API mocking strategy
+- No hardcoded secrets
+- No backend modifications unless explicitly documented as optional TODOs
+
+The app should be plug-and-play enough that another engineer can later connect it to the existing Express backend by:
+
+1. Running the backend on port `3000`.
+2. Running the admin UI on port `5174`.
+3. Entering the admin API key in the UI.
+4. Navigating users, tenants, and auth events immediately.
+
+Focus heavily on professional UI/UX quality, clean structure, type safety, and accurate API integration.
+
+---
+
+## Acceptance Criteria
+
+The generated admin UI is considered successful if:
+
+1. `cd admin-ui && npm install && npm run dev` starts the UI on port `5174`.
+2. `npm run build` succeeds.
+3. The UI can connect to `http://localhost:3000` using an entered admin API key.
+4. All listed backend endpoints are represented by typed client functions.
+5. Users, tenants, user detail, auth events, and settings pages exist.
+6. The UI never displays refresh-token secrets or admin API keys accidentally.
+7. The UI gracefully handles loading, empty, error, and unauthorized states.
+8. The UI is responsive and polished enough to serve as a serious admin dashboard foundation.
