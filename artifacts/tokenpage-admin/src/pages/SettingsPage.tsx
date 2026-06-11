@@ -20,6 +20,14 @@ export default function SettingsPage() {
   const [testResult, setTestResult] = useState<'success' | 'error' | null>(null);
   
   const isMock = import.meta.env.VITE_USE_MOCKS === 'true';
+  const [density, setDensityState] = useState<'comfortable' | 'compact'>(() => {
+    return (localStorage.getItem('tokenpage_density') as 'comfortable' | 'compact') || 'comfortable';
+  });
+  const setDensity = (v: 'comfortable' | 'compact') => {
+    setDensityState(v);
+    localStorage.setItem('tokenpage_density', v);
+    toast.success(`Density set to ${v}`);
+  };
 
   const handleSaveBaseUrl = async () => {
     if (!config) return;
@@ -103,23 +111,46 @@ export default function SettingsPage() {
                 <MonitorSmartphone className="w-5 h-5 mr-2 text-muted-foreground" />
                 Appearance
               </CardTitle>
-              <CardDescription>Customize the console theme.</CardDescription>
+              <CardDescription>Customize the console theme and density.</CardDescription>
             </CardHeader>
-            <CardContent>
-              <RadioGroup value={theme} onValueChange={(v: any) => setTheme(v)} className="flex flex-col space-y-2">
-                <div className="flex items-center space-x-2 border border-border p-3 rounded-md hover:bg-muted/50 cursor-pointer" onClick={() => setTheme('light')}>
-                  <RadioGroupItem value="light" id="r1" />
-                  <Label htmlFor="r1" className="cursor-pointer font-medium">Light Mode</Label>
-                </div>
-                <div className="flex items-center space-x-2 border border-border p-3 rounded-md hover:bg-muted/50 cursor-pointer" onClick={() => setTheme('dark')}>
-                  <RadioGroupItem value="dark" id="r2" />
-                  <Label htmlFor="r2" className="cursor-pointer font-medium">Dark Mode</Label>
-                </div>
-                <div className="flex items-center space-x-2 border border-border p-3 rounded-md hover:bg-muted/50 cursor-pointer" onClick={() => setTheme('system')}>
-                  <RadioGroupItem value="system" id="r3" />
-                  <Label htmlFor="r3" className="cursor-pointer font-medium">System Default</Label>
-                </div>
-              </RadioGroup>
+            <CardContent className="space-y-6">
+              <div>
+                <p className="text-sm font-medium mb-3">Theme</p>
+                <RadioGroup value={theme} onValueChange={(v: any) => setTheme(v)} className="flex flex-col space-y-2">
+                  <div className="flex items-center space-x-2 border border-border p-3 rounded-md hover:bg-muted/50 cursor-pointer" onClick={() => setTheme('light')}>
+                    <RadioGroupItem value="light" id="r1" />
+                    <Label htmlFor="r1" className="cursor-pointer font-medium">Light Mode</Label>
+                  </div>
+                  <div className="flex items-center space-x-2 border border-border p-3 rounded-md hover:bg-muted/50 cursor-pointer" onClick={() => setTheme('dark')}>
+                    <RadioGroupItem value="dark" id="r2" />
+                    <Label htmlFor="r2" className="cursor-pointer font-medium">Dark Mode</Label>
+                  </div>
+                  <div className="flex items-center space-x-2 border border-border p-3 rounded-md hover:bg-muted/50 cursor-pointer" onClick={() => setTheme('system')}>
+                    <RadioGroupItem value="system" id="r3" />
+                    <Label htmlFor="r3" className="cursor-pointer font-medium">System Default</Label>
+                  </div>
+                </RadioGroup>
+              </div>
+
+              <div>
+                <p className="text-sm font-medium mb-3">Density</p>
+                <RadioGroup value={density} onValueChange={setDensity} className="flex flex-col space-y-2">
+                  <div className="flex items-center space-x-2 border border-border p-3 rounded-md hover:bg-muted/50 cursor-pointer" onClick={() => setDensity('comfortable')}>
+                    <RadioGroupItem value="comfortable" id="d1" />
+                    <div>
+                      <Label htmlFor="d1" className="cursor-pointer font-medium">Comfortable</Label>
+                      <p className="text-xs text-muted-foreground">More spacing, easier to scan</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center space-x-2 border border-border p-3 rounded-md hover:bg-muted/50 cursor-pointer" onClick={() => setDensity('compact')}>
+                    <RadioGroupItem value="compact" id="d2" />
+                    <div>
+                      <Label htmlFor="d2" className="cursor-pointer font-medium">Compact</Label>
+                      <p className="text-xs text-muted-foreground">Denser tables, more data visible</p>
+                    </div>
+                  </div>
+                </RadioGroup>
+              </div>
             </CardContent>
           </Card>
         </div>

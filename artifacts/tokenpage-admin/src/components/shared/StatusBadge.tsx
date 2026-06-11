@@ -13,11 +13,17 @@ export function StatusBadge({ status, type = 'user', className }: StatusBadgePro
   if (type === 'event') {
     switch (normalizedStatus) {
       case 'login_succeeded':
-      case 'refresh_succeeded':
         return (
           <Badge className={`bg-emerald-500/10 text-emerald-500 border-emerald-500/20 ${className}`}>
             <CheckCircle2 className="w-3 h-3 mr-1" />
-            Success
+            Login OK
+          </Badge>
+        );
+      case 'refresh_succeeded':
+        return (
+          <Badge className={`bg-blue-500/10 text-blue-400 border-blue-500/20 ${className}`}>
+            <ArrowRightLeft className="w-3 h-3 mr-1" />
+            Refresh OK
           </Badge>
         );
       case 'login_failed':

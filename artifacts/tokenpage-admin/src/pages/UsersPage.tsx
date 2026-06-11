@@ -24,7 +24,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Search, MoreVertical, Eye, Ban, CheckCircle, Clock, ShieldX, KeyRound, Activity } from 'lucide-react';
+import { Search, MoreVertical, Eye, Ban, CheckCircle, Clock, ShieldX, KeyRound, Activity, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 
 export default function UsersPage() {
@@ -195,6 +195,29 @@ export default function UsersPage() {
                 <Ban className="h-4 w-4 mr-2 text-rose-500" /> Suspend
               </DropdownMenuItem>
             )}
+            {user.status !== 'pending' && (
+              <DropdownMenuItem onClick={(e) => {
+                e.stopPropagation();
+                updateStatusMutation.mutate({ id: user.id, status: 'pending' });
+              }}>
+                <Clock className="h-4 w-4 mr-2 text-amber-500" /> Mark Pending
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={(e) => {
+              e.stopPropagation();
+              navigator.clipboard.writeText(user.email);
+              toast.success('Email copied');
+            }}>
+              <Copy className="h-4 w-4 mr-2 text-muted-foreground" /> Copy Email
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={(e) => {
+              e.stopPropagation();
+              navigator.clipboard.writeText(user.azure_tenant_id);
+              toast.success('Azure Tenant ID copied');
+            }}>
+              <Copy className="h-4 w-4 mr-2 text-muted-foreground" /> Copy Azure Tenant ID
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={(e) => {
                 e.stopPropagation();
